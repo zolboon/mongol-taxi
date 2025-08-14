@@ -1,0 +1,52 @@
+name: Deploy Mongol Taxi to mongoltaxi.mn
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Deploy to Digital Ocean Server
+      uses: appleboy/ssh-action@v0.1.7
+      with:
+        host: ${{ secrets.HOST }}
+        username: ${{ secrets.USERNAME }}
+        key: ${{ secrets.SSH_KEY }}
+        port: 22
+        script: |
+          echo "🚀 Deploying Mongol Taxi to mongoltaxi.mn..."
+          
+          # Navigate to app directory
+          cd /var/www/mongoltaxi || exit 1
+          
+          # Pull latest changes from new repository
+          git remote set-url origin https://github.com/zolboon/mongol-taxi.git
+          git pull origin main
+          
+          # Install/update dependencies
+          npm ci --production
+          
+          # Restart backend service
+          pm2 restart mongoltaxi-backend || pm2 start server.js --name mongoltaxi-backend
+          
+          # Ensure MongoDB is running
+          systemctl start mongod
+          systemctl enable mongod
+          
+          # Ensure Nginx is properly configured
+          systemctl start nginx
+          systemctl enable nginx
+          
+          # Test deployment
+          sleep 3
+          echo "🔍 Testing deployment..."
+          curl -f http://localhost:3000/api/countries > /dev/null && echo "✅ API responding" || echo "❌ API failed"
+          curl -f http://localhost:3000 > /dev/null && echo "✅ Frontend responding" || echo "❌ Frontend failed"
+          
+          echo "📊 Current status:"
+          pm2 list --no-color
+          echo "🎉 Deployment to mongoltaxi.mn completed!"
